@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>麻将消除</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        #phone-container {
+            width: 375px;
+            height: 812px;
+            background: linear-gradient(180deg, #e8f5e9 0%, #c8e6c9 100%);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 50px rgba(0, 0, 0, 0.5);
+            border-radius: 40px;
+        }
+
+        #game-area {
+            width: 100%;
+            height: calc(100% - 140px);
+            position: relative;
+            overflow: hidden;
+            background: linear-gradient(180deg, #e8f5e9 0%, #c8e6c9 100%);
+        }
+
+        #card-slot {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 140px;
+            background: rgba(255, 255, 255, 0.95);
+            border-top: 3px solid #8b4513;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            padding: 0 15px;
+            box-shadow: 0 -4px 15px rgba(0, 0, 0, 0.15);
+        }
+
+        .slot {
+            width: 45px;
+            height: 65px;
+            border: 2px dashed #ccc;
+            border-radius: 8px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.7);
+            transition: all 0.3s;
+        }
+
+        .slot.filled {
+            border-style: solid;
+            border-color: #8b4513;
+            background: rgba(255, 255, 255, 0.9);
+        }
+
+        #timer {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: rgba(255, 255, 255, 0.95);
+            padding: 8px 18px;
+            border-radius: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+            z-index: 100;
+        }
+
+        #message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 255, 255, 0.98);
+            padding: 30px 50px;
+            border-radius: 25px;
+            font-size: 32px;
+            font-weight: bold;
+            color: #333;
+            display: none;
+            z-index: 1000;
+            text-align: center;
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.25);
+        }
+
+        .tile {
+            position: absolute;
+            width: 50px;
+            height: 70px;
+            cursor: pointer;
+            transition: transform 0.2s, filter 0.2s;
+            z-index: 1;
+        }
+
+        .tile:hover:not(.blocked) {
+            transform: scale(1.08);
+            z-index: 100;
+            filter: brightness(1.1);
+        }
+
+        .tile.blocked {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .tile.removing {
+            animation: flyToSlot 0.6s ease-out forwards;
+            pointer-events: none;
+        }
+
+        @keyframes flyToSlot {
+            0% {
+                transform: scale(1) rotate(0deg);
+            }
+            30% {
+                transform: scale(1.3) translateY(-150px) rotate(10deg);
+            }
+            60% {
+                transform: scale(0.9) translateY(100px) rotate(-5deg);
+            }
+            100% {
+                transform: scale(0.5) translateY(500px);
+                opacity: 0;
+            }
+        }
+
+        .tile-card {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(145deg, #ffffff 0%, #f5f5f5 100%);
+            border: 2px solid #8b4513;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            color: #333;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2), 
+                        inset 0 1px 3px rgba(255, 255, 255, 0.8);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .tile-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(135deg, 
+                        rgba(255, 255, 255, 0.6) 0%, 
+                        rgba(255, 255, 255, 0) 50%, 
+                        rgba(0, 0, 0, 0.05) 100%);
+            border-radius: 6px;
+            pointer-events: none;
+        }
+
+        .tile-card .suit {
+            font-size: 24px;
+            margin-bottom: 3px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.1);
+        }
+
+        .tile-card .number {
+            font-size: 16px;
+            color: #666;
+        }
+
+        .shadow {
+            position: absolute;
+            bottom: -6px;
+            left: 4px;
+            right: 4px;
+            height: 8px;
+            background: rgba(0, 0, 0, 0.15);
+            border-radius: 50%;
+            filter: blur(2px);
+            z-index: -1;
+        }
+
+        /* BUG: 全屏黑屏遮罩 */
+        #bug-black-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: black;
+            z-index: 9999;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="phone-container">
+        <div id="timer">120</div>
+        <div id="game-area">
+            <!-- 麻将牌将在这里动态生成 -->
+        </div>
+        <div id="card-slot">
+            <div class="slot" data-index="0"></div>
+            <div class="slot" data-index="1"></div>
+            <div class="slot" data-index="2"></div>
+            <div class="slot" data-index="3"></div>
+            <div class="slot" data-index="4"></div>
+            <div class="slot" data-index="5"></div>
+            <div class="slot" data-index="6"></div>
+        </div>
+        <div id="message"></div>
+        <!-- BUG: 黑屏遮罩 -->
+        <div id="bug-black-screen"></div>
+    </div>
+
+    <script>
+        // 游戏配置
+        const CONFIG = {
+            timer: 120,
+            slotCount: 7,
+            matchCount: 3,
+            tileWidth: 50,
+            tileHeight: 70,
+            layerOffsetY: 12,
+            layerOffsetX: 5,
+            suits: ['万', '筒', '条', '风', '箭'],
+            numbers: {
+                '万': ['一', '二', '三', '四', '五', '六', '七', '八', '九'],
+                '筒': ['一', '二', '三', '四', '五', '六', '七', '八', '九'],
+                '条': ['一', '二', '三', '四', '五', '六', '七', '八', '九'],
+                '风': ['东', '南', '西', '北'],
+                '箭': ['中', '发', '白']
+            }
+        };
+
+        // 游戏状态
+        let gameState = {
+            tiles: [],
+            slotTiles: [],
+            timer: CONFIG.timer,
+            timerInterval: null,
+            isGameOver: false,
+            isPaused: false,
+            firstClick: true,
+            bugTriggered: false
+        };
+
+        // 初始化游戏
+        function initGame() {
+            resetGameState();
+            createTiles();
+            renderTiles();
+            startTimer();
+        }
+
+        // 重置游戏状态
+        function resetGameState() {
+            gameState.tiles = [];
+            gameState.slotTiles = [];
+            gameState.timer = CONFIG.timer;
+            gameState.isGameOver = false;
+            gameState.firstClick = true;
+            gameState.bugTriggered = false;
+            
+            document.getElementById('bug-black-screen').style.display = 'none';
+            document.getElementById('timer').textContent = CONFIG.timer;
+            document.getElementById('message').style.display = 'none';
+            
+            const slots = document.querySelectorAll('.slot');
+            slots.forEach(slot => {
+                slot.innerHTML = '';
+                slot.classList.remove('filled');
+            });
+        }
+
+        // 创建麻将牌
+        function createTiles() {
+            const layers = 5;
+            let tileId = 0;
+            
+            for (let layer = 0; layer < layers; layer++) {
+                const cols = 5 - Math.floor(layer / 2);
+                const rows = 4 - Math.floor(layer / 2);
+                
+                for (let row = 0; row < rows; row++) {
+                    for (let col = 0; col < cols; col++) {
+                        const suit = CONFIG.suits[Math.floor(Math.random() * CONFIG.suits.length)];
+                        const numbers = CONFIG.numbers[suit];
+                        const number = numbers[Math.floor(Math.random() * numbers.length)];
+                        
+                        const x = 50 + col * (CONFIG.tileWidth + 5) + layer * CONFIG.layerOffsetX;
+                        const y = 30 + row * (CONFIG.tileHeight + 5) + layer * CONFIG.layerOffsetY;
+                        
+                        gameState.tiles.push({
+                            id: tileId++,
+                            suit: suit,
+                            number: number,
+                            x: x,
+                            y: y,
+                            layer: layer,
+                            isTop: true,
+                            isRemoved: false,
+                            element: null
+                        });
+                    }
+                }
+            }
+            
+            adjustTileCount();
+            updateTopTiles();
+        }
+
+        // 调整牌数量确保可解
+        function adjustTileCount() {
+            const tileMap = {};
+            
+            gameState.tiles.forEach(tile => {
+                const key = `${tile.suit}-${tile.number}`;
+                if (!tileMap[key]) {
+                    tileMap[key] = [];
+                }
+                tileMap[key].push(tile);
+            });
+            
+            Object.keys(tileMap).forEach(key => {
+                const tiles = tileMap[key];
+                const remainder = tiles.length % CONFIG.matchCount;
+                
+                if (remainder !== 0) {
+                    const needed = CONFIG.matchCount - remainder;
+                    for (let i = 0; i < needed; i++) {
+                        const originalTile = tiles[i % tiles.length];
+                        gameState.tiles.push({
+                            id: gameState.tiles.length,
+                            suit: originalTile.suit,
+                            number: originalTile.number,
+                            x: originalTile.x + Math.random() * 15 - 7,
+                            y: originalTile.y + Math.random() * 15 - 7,
+                            layer: originalTile.layer,
+                            isTop: false,
+                            isRemoved: false,
+                            element: null
+                        });
+                    }
+                }
+            });
+        }
+
+        // 更新顶层牌状态
+        function updateTopTiles() {
+            gameState.tiles.forEach(tile => {
+                tile.isTop = true;
+            });
+            
+            gameState.tiles.forEach(tile1 => {
+                if (tile1.isRemoved) return;
+                
+                gameState.tiles.forEach(tile2 => {
+                    if (tile2.isRemoved || tile1.id === tile2.id) return;
+                    
+                    if (tile2.layer > tile1.layer) {
+                        if (isOverlapping(tile1, tile2)) {
+                            tile1.isTop = false;
+                        }
+                    }
+                });
+            });
+        }
+
+        // 检查两个牌是否重叠
+        function isOverlapping(tile1, tile2) {
+            return tile1.x < tile2.x + CONFIG.tileWidth &&
+                   tile1.x + CONFIG.tileWidth > tile2.x &&
+                   tile1.y < tile2.y + CONFIG.tileHeight &&
+                   tile1.y + CONFIG.tileHeight > tile2.y;
+        }
+
+        // 渲染所有牌
+        function renderTiles() {
+            const gameArea = document.getElementById('game-area');
+            gameArea.innerHTML = '';
+            
+            gameState.tiles.forEach(tile => {
+                if (tile.isRemoved) return;
+                
+                const tileElement = createTileElement(tile);
+                tile.element = tileElement;
+                gameArea.appendChild(tileElement);
+            });
+        }
+
+        // 创建单个牌元素
+        function createTileElement(tile) {
+            const tileDiv = document.createElement('div');
+            tileDiv.className = 'tile';
+            tileDiv.style.left = tile.x + 'px';
+            tileDiv.style.top = tile.y + 'px';
+            tileDiv.style.zIndex = tile.layer * 10;
+            
+            if (!tile.isTop) {
+                tileDiv.classList.add('blocked');
+            }
+            
+            tileDiv.innerHTML = `
+                <div class="tile-card">
+                    <div class="suit">${getSuitSymbol(tile.suit)}</div>
+                    <div class="number">${tile.number}</div>
+                </div>
+                <div class="shadow"></div>
+            `;
+            
+            tileDiv.addEventListener('click', () => handleTileClick(tile));
+            
+            return tileDiv;
+        }
+
+        // 获取花色符号
+        function getSuitSymbol(suit) {
+            const symbols = {
+                '万': '万',
+                '筒': '筒',
+                '条': '条',
+                '风': '风',
+                '箭': '箭'
+            };
+            return symbols[suit] || suit;
+        }
+
+        // 处理牌点击
+        function handleTileClick(tile) {
+            if (gameState.isGameOver || !tile.isTop || tile.isRemoved) return;
+            
+            // BUG: 第一次点击后触发全屏黑屏卡死
+            if (gameState.firstClick) {
+                gameState.firstClick = false;
+                triggerBug();
+                return; // 直接返回，不执行后续逻辑
+            }
+            
+            tile.isRemoved = true;
+            tile.element.classList.add('removing');
+            
+            setTimeout(() => {
+                addToSlot(tile);
+                updateTopTiles();
+                renderTiles();
+                checkWinCondition();
+            }, 600);
+        }
+
+        // BUG: 触发全屏黑屏卡死
+        function triggerBug() {
+            console.log('BUG: 触发全屏黑屏卡死');
+            const blackScreen = document.getElementById('bug-black-screen');
+            blackScreen.style.display = 'block';
+            gameState.bugTriggered = true;
+            
+            // 卡死：停止所有游戏逻辑
+            gameState.isGameOver = true;
+            clearInterval(gameState.timerInterval);
+        }
+
+        // 添加到卡槽
+        function addToSlot(tile) {
+            if (gameState.slotTiles.length >= CONFIG.slotCount) {
+                gameOver(false);
+                return;
+            }
+            
+            gameState.slotTiles.push(tile);
+            updateSlotDisplay();
+            checkMatch();
+        }
+
+        // 更新卡槽显示
+        function updateSlotDisplay() {
+            const slots = document.querySelectorAll('.slot');
+            
+            slots.forEach((slot, index) => {
+                slot.innerHTML = '';
+                slot.classList.remove('filled');
+                
+                if (index < gameState.slotTiles.length) {
+                    const tile = gameState.slotTiles[index];
+                    slot.innerHTML = `
+                        <div class="tile-card" style="width: 42px; height: 60px; font-size: 14px;">
+                            <div class="suit">${getSuitSymbol(tile.suit)}</div>
+                            <div class="number">${tile.number}</div>
+                        </div>
+                    `;
+                    slot.classList.add('filled');
+                }
+            });
+        }
+
+        // 检查匹配
+        function checkMatch() {
+            const matchMap = {};
+            
+            gameState.slotTiles.forEach((tile, index) => {
+                const key = `${tile.suit}-${tile.number}`;
+                if (!matchMap[key]) {
+                    matchMap[key] = [];
+                }
+                matchMap[key].push(index);
+            });
+            
+            Object.keys(matchMap).forEach(key => {
+                const indices = matchMap[key];
+                if (indices.length >= CONFIG.matchCount) {
+                    setTimeout(() => {
+                        removeMatchedTiles(indices.slice(0, CONFIG.matchCount));
+                    }, 300);
+                }
+            });
+        }
+
+        // 移除匹配的牌
+        function removeMatchedTiles(indices) {
+            indices.sort((a, b) => b - a);
+            
+            indices.forEach(index => {
+                gameState.slotTiles.splice(index, 1);
+            });
+            
+            updateSlotDisplay();
+        }
+
+        // 检查胜利条件
+        function checkWinCondition() {
+            const remainingTiles = gameState.tiles.filter(tile => !tile.isRemoved);
+            if (remainingTiles.length === 0) {
+                gameOver(true);
+            }
+        }
+
+        // 游戏结束
+        function gameOver(isWin) {
+            gameState.isGameOver = true;
+            clearInterval(gameState.timerInterval);
+            
+            const message = document.getElementById('message');
+            message.textContent = isWin ? '恭喜胜利！' : '游戏失败！';
+            message.style.display = 'block';
+            message.style.color = isWin ? '#4CAF50' : '#f44336';
+        }
+
+        // 开始计时器
+        function startTimer() {
+            clearInterval(gameState.timerInterval);
+            
+            gameState.timerInterval = setInterval(() => {
+                if (!gameState.isPaused && !gameState.isGameOver) {
+                    gameState.timer--;
+                    document.getElementById('timer').textContent = gameState.timer;
+                    
+                    if (gameState.timer <= 0) {
+                        gameOver(false);
+                    }
+                }
+            }, 1000);
+        }
+
+        // 启动游戏
+        window.addEventListener('load', initGame);
+    </script>
+</body>
+</html>
